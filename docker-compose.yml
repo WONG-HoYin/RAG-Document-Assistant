@@ -1,0 +1,42 @@
+services:
+  # Ollama 本地大模型服務
+  ollama:
+    image: ollama/ollama:latest
+    container_name: rag_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: always
+
+  # 後端 API 服務
+  backend:
+    build: .
+    container_name: rag_backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./chroma_db:/app/chroma_db
+    environment:
+      - PYTHONUNBUFFERED=1
+      # 直接指向 Docker 容器內的 ollama 服務
+      - OLLAMA_BASE_URL=http://ollama:11434
+    depends_on:
+      - ollama
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # 前端 Streamlit 服務
+  frontend:
+    build: .
+    container_name: rag_frontend
+    ports:
+      - "8501:8501"
+    depends_on:
+      - backend
+    environment:
+      - BACKEND_URL=http://backend:8000
+    command: streamlit run frontend/app.py --server.address 0.0.0.0 --server.port 8501
+
+volumes:
+  ollama_data:
