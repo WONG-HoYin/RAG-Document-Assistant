@@ -1,3 +1,6 @@
+# Experimental evaluation script. Install requirements-eval.txt first.
+# Note: only 2 sample questions and no ground-truth answers, so results are indicative only.
+
 import os
 from datasets import Dataset
 from ragas import evaluate
