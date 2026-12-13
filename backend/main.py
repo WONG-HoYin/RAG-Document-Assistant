@@ -8,7 +8,9 @@ from llama_index.core.output_parsers import PydanticOutputParser
 from backend.rag_engine import initialize_rag_pipeline, get_session_data_dir, process_document_background
 from backend.schemas import RAGStructuredResponse
 
-app = FastAPI(title="Enterprise RAG Assistant API", version="1.0.0")
+app = FastAPI(title="RAG Document Assistant API", version="1.0.0")
+
+MAX_UPLOAD_SIZE = 20 * 1024 * 1024  # 20MB
 
 class QueryRequest(BaseModel):
     question: str = Field(..., min_length=1, description="使用者查詢問題")
@@ -56,7 +58,7 @@ def query_knowledge_base(request: QueryRequest):
         return StreamingResponse(generate(), media_type="text/event-stream")
     except Exception as e:
         print(f"查詢時發生錯誤: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
         
 @app.post("/api/upload")
 async def upload_document(
@@ -64,20 +66,40 @@ async def upload_document(
     file: UploadFile = File(...), 
     session_id: str = Form(default="default")
 ):
+    filename = os.path.basename(file.filename or "")
+    if not filename or not filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are allowed")
+
     try:
         session_data_dir = get_session_data_dir(session_id)
-        file_path = os.path.join(session_data_dir, file.filename)
-        
+        file_path = os.path.join(session_data_dir, filename)
+
+        written = 0
+        too_large = False
         with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > MAX_UPLOAD_SIZE:
+                    too_large = True
+                    break
+                buffer.write(chunk)
+
+        if too_large:
+            os.remove(file_path)
+            raise HTTPException(status_code=413, detail="File is too large (max 20MB)")
             
-        print(f"[{session_id}] 成功接收並儲存檔案: {file.filename}")
+        print(f"[{session_id}] 成功接收並儲存檔案: {filename}")
         background_tasks.add_task(process_document_background, session_id, session_data_dir)
         
         return {
-            "filename": file.filename, 
+            "filename": filename, 
             "status": "Upload accepted. Processing PDF/OCR and indexing in background."
         }
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"上傳檔案時發生錯誤: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
