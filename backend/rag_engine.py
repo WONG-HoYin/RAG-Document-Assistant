@@ -19,7 +19,8 @@ CHROMA_DB_DIR = Path("/app/chroma_db")
 CHROMA_DB_DIR.mkdir(parents=True, exist_ok=True)
 
 def get_session_data_dir(session_id: str) -> Path:
-    session_dir = BASE_DATA_DIR / session_id
+    safe_session_id = "".join(c if c.isalnum() or c in ('_', '.', '-') else '_' for c in session_id).lstrip('.') or "default"
+    session_dir = BASE_DATA_DIR / safe_session_id
     session_dir.mkdir(parents=True, exist_ok=True)
     return session_dir
 
@@ -123,7 +124,7 @@ def initialize_rag_pipeline(session_id: str = "default", lang: str = "zh"):
 
         from llama_index.core import PromptTemplate
         qa_prompt_tmpl_str = (
-            f"你是一個專業的企業級智慧知識庫助手。請根據以下提供的上下文資訊，詳細且精準地回答使用者的問題。\n"
+            f"你是一個專業的文件問答助手。請根據以下提供的上下文資訊，詳細且精準地回答使用者的問題。\n"
             f"{system_instruction}\n"
             "---------------------\n"
             "上下文資訊:\n"
